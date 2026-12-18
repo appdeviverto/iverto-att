@@ -443,6 +443,7 @@ export const REPORTS: ReportDefinition[] = [
           { label: 'Punches', value: punches.length },
           { label: 'Terminal', value: count('TERMINAL') },
           { label: 'Mobile', value: count('MOBILE') },
+          ...(count('KIOSK') ? [{ label: 'Kiosk', value: count('KIOSK') }] : []),
           { label: 'Corrections', value: count('CORRECTION'), tone: 'warning' },
           { label: 'Manual', value: count('MANUAL'), tone: 'warning' },
           { label: 'Unattributed', value: punches.filter((p) => !p.employeeId).length, tone: 'danger' },

@@ -968,6 +968,7 @@ exports[`OpenAPI document matches the committed contract snapshot (a diff here i
             "enum": [
               "TERMINAL",
               "MOBILE",
+              "KIOSK",
               "CORRECTION",
               "MANUAL",
             ],

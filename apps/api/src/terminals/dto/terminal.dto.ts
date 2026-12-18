@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { Prisma } from '@prisma/client';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
@@ -14,6 +15,11 @@ import {
 import { IsTimeZone } from '../../common/validators';
 
 export const DIRECTIONS = ['IN', 'OUT', 'BOTH'] as const;
+
+/** devices.terminal_type of a kiosk phone/tablet (kiosk/kiosk.ts). They share the table, never the M50 paths. */
+export const KIOSK_TYPE = 'KIOSK';
+/** M50 terminals only. Spelled with OR: `NOT { terminalType: 'KIOSK' }` would also drop rows whose type is still null. */
+export const NOT_KIOSK: Prisma.DeviceWhereInput = { OR: [{ terminalType: null }, { terminalType: { not: KIOSK_TYPE } }] };
 
 export class EmployeeRefDto {
   @ApiProperty() @IsString() @MaxLength(64) employeeId: string;

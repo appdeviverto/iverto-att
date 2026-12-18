@@ -296,6 +296,7 @@ Other punch sources share the table and the same recompute path:
 |---|---|---|
 | `TERMINAL` | M50 ingest / backfill | device `direction` `IN`→`in`, `OUT`→`out`, `BOTH`→`unknown`; a literal `In`/`Out` AttendStat overrides |
 | `MOBILE` | `POST /v1/mobile/punches` (remote/field) | explicit `in`/`out` |
+| `KIOSK` | `POST /v1/kiosk/punches` (shared phone/tablet, face matched on-device, bulk offline sync; `src/kiosk`) | kiosk gate `direction`, like a terminal |
 | `CORRECTION` | approved attendance correction | explicit |
 | `MANUAL` | HR direct entry (audited, reason required) | explicit |
 
@@ -668,7 +669,7 @@ model Punch {                                   // immutable
   deviceId      String?
   terminalUserId Int?                         // enables retro-attribution after a claim
   deviceLogId   Int?
-  source        String                        // TERMINAL | MOBILE | CORRECTION | MANUAL
+  source        String                        // TERMINAL | MOBILE | KIOSK | CORRECTION | MANUAL
   direction     String                        // in | out | unknown
   outcome       String                        // GRANTED | DENIED | UNKNOWN
   workDate      DateTime? @db.Date            // candidate; engine is authoritative

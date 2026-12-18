@@ -42,7 +42,7 @@ export const SCHEMAS: Record<string, Schema> = {
   Punch: obj({
     object: constant('punch'), id: str(), employeeId: nul(str('The Iverto ID of the employee. It is null if the terminal does not know the person yet.')), siteId: str(), deviceId: nul(str()),
     punchedAt: instant('The time when the person punched. The terminal clock gives this time.'), workDate: nul(date('The attendance day of the punch. It is null until Iverto calculates it.')),
-    source: oneOf(['TERMINAL', 'MOBILE', 'CORRECTION', 'MANUAL']), direction: oneOf(['in', 'out', 'unknown'], 'A terminal at a two-way gate sends unknown. Iverto then calculates the first in and the last out.'),
+    source: oneOf(['TERMINAL', 'MOBILE', 'KIOSK', 'CORRECTION', 'MANUAL']), direction: oneOf(['in', 'out', 'unknown'], 'A terminal at a two-way gate sends unknown. Iverto then calculates the first in and the last out.'),
     outcome: oneOf(['GRANTED', 'DENIED', 'UNKNOWN']), reviewStatus: nul(oneOf(['PENDING', 'APPROVED', 'REJECTED'], 'Only for punches from the mobile app.')), reason: nul(str()), location: nul(ref('PunchLocation')),
     receivedAt: instant('The time when Iverto stored the punch. It is later than punchedAt if the terminal was offline.'), updatedAt: instant(),
   }),

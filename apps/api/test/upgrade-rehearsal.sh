@@ -46,17 +46,18 @@ while IFS="|" read -r t cols <&3; do
   common=$(comm -12 <(tr ',' '\n' <<<"$cols" | sort) <(tr ',' '\n' <<<"$src" | sort) | paste -sd,)
   SU -d postgres -c "\\copy (SELECT $common FROM $t) TO STDOUT" | RH -c "SET session_replication_role = replica" -c "\\copy $t($common) FROM STDIN"
 done 3< "$T/cols-old.txt"
-# Exercise the one data-moving migration (corrections' single field visit -> array).
-RH -c "SET session_replication_role = replica; UPDATE attendance_corrections c SET field_visit_id = (SELECT id FROM field_visits f WHERE f.tenant_id = c.tenant_id LIMIT 1) WHERE id IN (SELECT id FROM attendance_corrections ORDER BY id LIMIT 3)"
+# Exercise the one data-moving migration (corrections' single field visit -> array), when production predates it.
+HAS_FV=$(grep -cE '^attendance_corrections[|](.*,)?field_visit_id(,|$)' "$T/cols-old.txt" || true)
+[ "$HAS_FV" -gt 0 ] && RH -c "SET session_replication_role = replica; UPDATE attendance_corrections c SET field_visit_id = (SELECT id FROM field_visits f WHERE f.tenant_id = c.tenant_id LIMIT 1) WHERE id IN (SELECT id FROM attendance_corrections ORDER BY id LIMIT 3)"
 
 snapshot() { # $1 = output file; hashes every production-era column of every production-era table
   while IFS="|" read -r t cols <&3; do
-    c=$cols; [ "$t" = attendance_corrections ] && c=$(sed 's/,field_visit_id//' <<<"$cols")
+    c=$cols; [ "$t" = attendance_corrections ] && [ "$HAS_FV" -gt 0 ] && c=$(sed -E 's/,field_visit_id(,|$)/\1/' <<<"$cols")
     RH -At -c "SET TimeZone='UTC'; SELECT '$t', count(*), md5(coalesce(string_agg(r::text, E'\n' ORDER BY r::text), '')) FROM (SELECT $c FROM $t) r"
   done 3< "$T/cols-old.txt" > "$1"
 }
 snapshot "$T/before.txt"; [ "$(wc -l < "$T/before.txt")" -ge 25 ] || { echo "SNAPSHOT TOO SMALL"; exit 1; }
-RH -At -c "SELECT id || '=' || coalesce(field_visit_id, '') FROM attendance_corrections WHERE field_visit_id IS NOT NULL ORDER BY id" > "$T/fv-before.txt"
+if [ "$HAS_FV" -gt 0 ]; then RH -At -c "SELECT id || '=' || coalesce(field_visit_id, '') FROM attendance_corrections WHERE field_visit_id IS NOT NULL ORDER BY id"; fi > "$T/fv-before.txt"
 echo "rows: $(awk -F'|' '{s+=$2} END {print s}' "$T/before.txt") across $(wc -l < "$T/before.txt") tables; corrections with a field visit: $(wc -l < "$T/fv-before.txt")"
 
 echo '== upgrade: every pending migration + current post-init (exactly the deploy steps)'
@@ -66,6 +67,6 @@ echo '== second post-init run (every deploy reruns it)'
 DATABASE_URL=$URL DIRECT_URL=$URL npx ts-node --transpile-only scripts/post-init.ts | tail -1
 
 snapshot "$T/after.txt"
-RH -At -c "SELECT id || '=' || coalesce(field_visit_ids[1], '') FROM attendance_corrections WHERE cardinality(field_visit_ids) > 0 ORDER BY id" > "$T/fv-after.txt"
+if [ "$HAS_FV" -gt 0 ]; then RH -At -c "SELECT id || '=' || coalesce(field_visit_ids[1], '') FROM attendance_corrections WHERE cardinality(field_visit_ids) > 0 ORDER BY id"; fi > "$T/fv-after.txt"
 echo '== compare'
 if diff "$T/before.txt" "$T/after.txt" && diff "$T/fv-before.txt" "$T/fv-after.txt"; then echo 'IDENTICAL: every pre-existing row and column unchanged; field visit proof carried over'; else echo 'DIFFERENCES FOUND'; exit 1; fi

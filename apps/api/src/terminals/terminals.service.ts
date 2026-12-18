@@ -4,7 +4,7 @@ import type { AuditActor } from '../auth/auth.types';
 import { AppError } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
 import { runAsSystem } from '../common/rls';
-import type { ProvisionTerminalDto, UpdateTerminalDto } from './dto/terminal.dto';
+import { NOT_KIOSK, type ProvisionTerminalDto, type UpdateTerminalDto } from './dto/terminal.dto';
 import { TerminalSessionRegistry } from './services/terminal-session.registry';
 
 @Injectable()
@@ -17,7 +17,7 @@ export class TerminalsService {
 
   async findAll(tenantId: string, siteIds: string[] = []) {
     const devices = await this.prisma.device.findMany({
-      where: { tenantId, ...(siteIds.length ? { siteId: { in: siteIds } } : {}) },
+      where: { tenantId, ...NOT_KIOSK, ...(siteIds.length ? { siteId: { in: siteIds } } : {}) },
       orderBy: [{ siteId: 'asc' }, { gateName: 'asc' }, { serialNo: 'asc' }],
       include: { _count: { select: { terminalUsers: { where: { releasedAt: null } } } } },
     });

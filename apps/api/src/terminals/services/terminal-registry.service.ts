@@ -4,6 +4,7 @@ import { AuditableActionService } from '../../audit/audit.service';
 import { PrismaService } from '../../common/prisma.service';
 import { LiveGateway } from '../../live/live.gateway';
 import type { M50DeviceContext, M50Session } from '../m50-session';
+import { KIOSK_TYPE } from '../dto/terminal.dto';
 import { M50Fields } from '../protocol/m50-protocol';
 
 /** Constant-time compare that tolerates differing lengths without leaking them. */
@@ -57,7 +58,8 @@ export class TerminalRegistryService {
     }
 
     const device = await this.prisma.device.findUnique({ where: { serialNo } });
-    if (!device) {
+    // A kiosk row has no token until paired over HTTPS; it must never be claimable over the M50 handshake.
+    if (!device || device.terminalType === KIOSK_TYPE) {
       // Refuse to self-provision: the device row is what binds a terminal to a tenant and site.
       this.logger.warn(`Register rejected for unknown serial ${serialNo} from ${session.remoteAddress}`);
       session.send({ Response: 'Register', DeviceSerialNo: serialNo, Result: 'Fail' });

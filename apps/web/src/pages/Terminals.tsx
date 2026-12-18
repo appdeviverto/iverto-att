@@ -1,9 +1,9 @@
-import { Badge, Button, Callout, CenteredSpinner, DataTable, EmptyState, FileDropzone, IconButton, Modal, PageHeader, SearchInput, toast } from '@iverto-org/core-ui';
-import { Copy, KeyRound, Link2, RefreshCw, ScanFace, UserPlus } from 'lucide-react';
+import { Badge, Button, Callout, CenteredSpinner, confirmAction, DataTable, EmptyState, FileDropzone, IconButton, Modal, PageHeader, SearchInput, toast } from '@iverto-org/core-ui';
+import { Copy, KeyRound, Link2, LockOpen, RefreshCw, ScanFace, Smartphone, Timer, Unplug, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Crud } from '../components/Crud';
 import { EmployeePicker, FormModal, Panel, Pick, useForm } from '../components/ui';
-import { api, post, useAction, useApi, useEmployeeOptions, useSites } from '../lib/api';
+import { api, post, useAction, useApi, useEmployeeOptions, useFeatures, useSites } from '../lib/api';
 import { useMe } from '../lib/auth';
 import { dateTime } from '../lib/format';
 
@@ -14,6 +14,7 @@ const label = (t: { name: string | null; serialNo: string; gateName: string }) =
 
 export function Terminals() {
   const me = useMe();
+  const features = useFeatures();
   const sites = useSites().data ?? [];
   const [linking, setLinking] = useState<Terminal | null>(null);
   const rearm = useAction((t: Terminal) => post(`/terminals/${t.id}/rearm`), { invalidate: ['/terminals'], success: 'The terminal can register again' });
@@ -51,6 +52,77 @@ export function Terminals() {
           { key: 'clockTimezone', label: 'Clock timezone', placeholder: 'Site timezone', hint: 'Only if the device clock runs in a different zone' },
         ]} />
       {linking && <Unclaimed terminal={linking} onClose={() => setLinking(null)} />}
+      {features.kiosk && me.role === 'ADMIN' && <div className="mt-10"><Kiosks /></div>}
+    </>
+  );
+}
+
+interface Kiosk { id: string; name: string | null; siteId: string; gateName: string; direction: string; lastSeenAt: string | null; paired: boolean; pairedAt: string | null; pairingExpiresAt: string | null; enrollUntil: string | null; info: { model?: string; appVersion?: string } | null }
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Shared office phones/tablets doing face attendance (kiosk module; api src/kiosk). Org admins only:
+ * a kiosk can add punches for its whole site, so pairing, unpairing and face-enrolment rights stay with them.
+ */
+function Kiosks() {
+  const sites = useSites().data ?? [];
+  const [shown, setShown] = useState<{ title: string; code: string; note: string } | null>(null);
+  const kioskName = (k: Kiosk) => `${k.name ?? 'Kiosk'} · ${k.gateName}`;
+  const pair = useAction(async (k: Kiosk) => {
+    if (k.paired && !(await confirmAction({ title: 'Pair a different phone?', tone: 'danger', confirmLabel: 'Unpair and get a code', message: `${kioskName(k)} stops syncing at once, and punches it has not uploaded yet are lost. Use this only to replace the phone.` }))) return;
+    const r = await post<{ code: string; expiresAt: string }>(`/kiosk-devices/${k.id}/pairing-code`);
+    setShown({ title: `Pair ${kioskName(k)}`, code: r.code, note: `In the Iverto Kiosk app, enter this code before ${time(r.expiresAt)}. It works once.` });
+  }, { invalidate: ['/kiosk-devices'] });
+  const unlock = useAction(async (k: Kiosk) => {
+    const r = await post<{ code: string; validUntil: string }>(`/kiosk-devices/${k.id}/unlock-code`);
+    setShown({ title: `Unlock ${kioskName(k)}`, code: r.code, note: `Opens the admin menu on the device, even offline, until about ${time(r.validUntil)}. It grants nothing on the server. This view is audited.` });
+  });
+  const enrol = useAction((v: { k: Kiosk; minutes: number }) => post(`/kiosk-devices/${v.k.id}/enrollment-window`, { minutes: v.minutes }), {
+    invalidate: ['/kiosk-devices'], success: 'Enrolment window updated',
+  });
+  const revoke = useAction(async (k: Kiosk) => {
+    if (!(await confirmAction({ title: `Unpair ${kioskName(k)}?`, tone: 'danger', confirmLabel: 'Unpair', message: 'Use this for a lost or stolen phone. It can no longer sync or enrol faces, and punches it has not uploaded yet are lost. Its past punches stay.' }))) return;
+    await post(`/kiosk-devices/${k.id}/revoke`);
+  }, { invalidate: ['/kiosk-devices'], success: 'Kiosk unpaired' });
+  return (
+    <>
+      <Crud<Kiosk> title="Kiosk devices" subtitle="A shared phone or tablet that does face attendance on the device and syncs when online. Only org admins manage kiosks." path="/kiosk-devices" noun="kiosk"
+        blank={{ siteId: '', name: '', gateName: '', direction: 'BOTH' }}
+        toForm={(k) => ({ ...k, name: k.name ?? '' })}
+        columns={[
+          { key: 'name', header: 'Kiosk', render: (k) => <div><div className="font-semibold text-fg">{kioskName(k)}</div><div className="text-xs text-fg-subtle">{k.info?.model ?? ''}{k.info?.appVersion ? ` · app ${k.info.appVersion}` : ''}</div></div> },
+          { key: 'site', header: 'Site', render: (k) => sites.find((s) => s.id === k.siteId)?.name ?? '—' },
+          { key: 'dir', header: 'Direction', render: (k) => DIRECTION.find((d) => d.value === k.direction)?.label },
+          { key: 'status', header: 'Status', render: (k) => k.paired
+            ? <Badge dot tone="success">Paired</Badge>
+            : <Badge dot tone={k.pairingExpiresAt ? 'warning' : 'neutral'}>{k.pairingExpiresAt ? `Code valid till ${time(k.pairingExpiresAt)}` : 'Not paired'}</Badge> },
+          { key: 'enrol', header: 'Face enrolment', render: (k) => (k.enrollUntil ? <Badge tone="warning">Open till {time(k.enrollUntil)}</Badge> : <span className="text-fg-subtle">Admin on device</span>) },
+          { key: 'seen', header: 'Last sync', render: (k) => dateTime(k.lastSeenAt) },
+        ]}
+        actions={(k) => <>
+          <IconButton label={k.paired ? 'Replace the phone' : 'Pair a phone'} icon={<Smartphone size={16} />} onClick={(e) => { e.stopPropagation(); pair.mutate(k); }} />
+          {k.paired && <>
+            <IconButton label="Unlock code (admin menu on the device)" icon={<LockOpen size={16} />} onClick={(e) => { e.stopPropagation(); unlock.mutate(k); }} />
+            <IconButton label={k.enrollUntil ? 'Close face enrolment' : 'Open face enrolment for 1 hour (no admin needed on the device)'} icon={<Timer size={16} />}
+              onClick={(e) => { e.stopPropagation(); enrol.mutate({ k, minutes: k.enrollUntil ? 0 : 60 }); }} />
+            <IconButton label="Unpair (lost or stolen)" icon={<Unplug size={16} />} onClick={(e) => { e.stopPropagation(); revoke.mutate(k); }} />
+          </>}
+        </>}
+        fields={[
+          { key: 'siteId', label: 'Site', type: 'select', required: true, options: sites.map((s) => ({ value: s.id, label: `${s.name} (${s.timezone})` })), hint: 'The kiosk accepts only this site’s employees' },
+          { key: 'name', label: 'Name', placeholder: 'Reception tablet' },
+          { key: 'gateName', label: 'Gate', required: true, hint: 'Shown on punches, like a terminal’s gate' },
+          { key: 'direction', label: 'Direction', type: 'select', required: true, options: DIRECTION },
+        ]} />
+      {shown && (
+        <Modal open onClose={() => setShown(null)} title={shown.title} footer={<Button onClick={() => setShown(null)}>Done</Button>}>
+          <div className="space-y-3 p-5 text-center sm:p-6">
+            <p className="font-mono text-5xl font-bold tracking-widest text-brand">{shown.code}</p>
+            <p className="text-sm text-fg-muted">{shown.note}</p>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

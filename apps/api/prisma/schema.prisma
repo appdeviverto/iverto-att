@@ -286,6 +286,18 @@ model Device {
   lastLogId     Int?      @map("last_log_id")
   createdAt     DateTime  @default(now()) @map("created_at")
 
+  // Kiosk devices (terminalType KIOSK): a shared phone/tablet doing face match on-device (src/kiosk).
+  /// P-256 SPKI (base64) from the device's Android Keystore; null = not paired or revoked.
+  kioskPublicKey        String?   @map("kiosk_public_key")
+  /// sha256 of the one-time pairing code an admin hands to the device.
+  kioskPairingHash      String?   @map("kiosk_pairing_hash")
+  kioskPairingExpiresAt DateTime? @map("kiosk_pairing_expires_at")
+  kioskPairedAt         DateTime? @map("kiosk_paired_at")
+  /// Admin-opened window in which the device may enrol faces without an admin signed in on it.
+  kioskEnrollUntil      DateTime? @map("kiosk_enroll_until")
+  /// Model / OS / app version the device reported at pairing.
+  kioskInfo             Json?     @map("kiosk_info")
+
   site          Site           @relation(fields: [siteId], references: [id])
   terminalUsers TerminalUser[]
   punches       Punch[]
@@ -349,7 +361,7 @@ model Punch {
   deviceId       String?   @map("device_id")
   terminalUserId Int?      @map("terminal_user_id")
   deviceLogId    Int?      @map("device_log_id")
-  source         String // TERMINAL | MOBILE | CORRECTION | MANUAL
+  source         String // TERMINAL | MOBILE | KIOSK | CORRECTION | MANUAL
   direction      String // in | out | unknown
   outcome        String    @default("GRANTED") // GRANTED | DENIED | UNKNOWN
   workDate       DateTime? @map("work_date") @db.Date
@@ -365,6 +377,7 @@ model Punch {
   reviewedBy     String?   @map("reviewed_by")
   reviewedAt     DateTime? @map("reviewed_at")
   reviewNote     String?   @map("review_note")
+  verifyMethod   String?   @map("verify_method") // KIOSK only: FACE | FACE_LIVENESS
   receivedAt     DateTime  @default(now()) @map("received_at")
   updatedAt      DateTime  @default(now()) @map("updated_at") // set by the api_set_updated_at trigger (post-init/007)
 

@@ -89,7 +89,7 @@ export function Logs() {
             <DateInput label="To" value={to} onChange={(e) => setTo(e.target.value)} className="sm:w-44" />
             {isManager(me) && <SiteSelect value={siteId} onChange={setSite} />}
             <Select hideLabel label="Source" placeholder="All sources" containerClassName="w-full sm:w-44" value={source} onChange={(e) => setSource(e.target.value)}
-              options={['TERMINAL', 'MOBILE', 'CORRECTION', 'MANUAL'].map((s) => ({ value: s, label: s[0] + s.slice(1).toLowerCase() }))} />
+              options={['TERMINAL', 'MOBILE', 'KIOSK', 'CORRECTION', 'MANUAL'].map((s) => ({ value: s, label: s[0] + s.slice(1).toLowerCase() }))} />
             {isHr(me) && <Switch label="Unknown slots only" checked={unknownOnly} onChange={setUnknown} />}
           </div>
         } />
@@ -101,7 +101,7 @@ export function Logs() {
             { key: 'employee', header: 'Employee', render: (r) => r.employee ? r.employee.fullName : <Badge tone="warning">Unknown slot {r.terminalUserId}</Badge> },
             { key: 'direction', header: 'Direction', render: (r) => r.direction },
             { key: 'where', header: 'Where', render: (r) => (r.device ? `${r.device.name ?? r.device.serialNo} · ${r.device.gateName}` : '—') },
-            { key: 'source', header: 'Source', render: (r) => <Badge tone={r.source === 'TERMINAL' ? 'neutral' : 'info'}>{r.source.toLowerCase()}</Badge> },
+            { key: 'source', header: 'Source', render: (r) => <Badge tone={r.source === 'TERMINAL' ? 'neutral' : 'info'}>{r.source.toLowerCase()}{r.verifyMethod === 'FACE_LIVENESS' ? ' · liveness' : ''}</Badge> },
             { key: 'reason', header: 'Note', render: (r) => <span className="text-fg-muted">{r.reason ?? ''}</span> },
           ]} />
         <ListFooter count={logs.rows.length} noun="punches" hasMore={Boolean(logs.hasNextPage)} loadingMore={logs.isFetchingNextPage} failed={logs.isFetchNextPageError} onLoadMore={() => void logs.fetchNextPage()} />

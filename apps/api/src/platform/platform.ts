@@ -28,6 +28,7 @@ class NewAdminDto {
 export class FeaturesDto {
   @IsOptional() @IsBoolean() hr?: boolean;
   @IsOptional() @IsBoolean() payroll?: boolean;
+  @IsOptional() @IsBoolean() kiosk?: boolean;
 }
 
 export class CreateTenantDto {
@@ -173,7 +174,7 @@ export class PlatformService {
   }
 
   /**
-   * Switch HR / payroll on or off. Off hides the module and its routes answer 403
+   * Switch HR / payroll / kiosk on or off. Off hides the module and its routes answer 403
    * FEATURE_DISABLED; nothing is deleted, so switching it back on restores everything.
    */
   async setFeatures(id: string, dto: FeaturesDto, actor: AuditActor) {

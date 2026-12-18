@@ -111,7 +111,7 @@ export class PunchQuery {
   @IsOptional() @IsString() projectId?: string;
   @IsOptional() @IsString() employeeId?: string;
   @IsOptional() @IsString() deviceId?: string;
-  @IsOptional() @IsIn(['TERMINAL', 'MOBILE', 'CORRECTION', 'MANUAL']) source?: string;
+  @IsOptional() @IsIn(['TERMINAL', 'MOBILE', 'KIOSK', 'CORRECTION', 'MANUAL']) source?: string;
   @IsOptional() @Transform(({ value }) => value === 'true' || value === true) @IsBoolean() unknownOnly?: boolean;
   /** Opaque cursor from the previous page's `nextCursor`. */
   @IsOptional() @IsString() cursor?: string;

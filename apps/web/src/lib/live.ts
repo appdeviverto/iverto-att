@@ -52,6 +52,8 @@ export interface Punch {
   device: { name: string | null; serialNo: string; gateName: string } | null;
   terminalUserId: number | null;
   source: string;
+  /** KIOSK only: FACE | FACE_LIVENESS. */
+  verifyMethod?: string | null;
   direction: string;
   workDate: string | null;
   reason: string | null;

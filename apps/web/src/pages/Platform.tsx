@@ -11,12 +11,13 @@ import { dateTime, REQUEST_STATUS, StatusBadge } from '../lib/format';
 
 interface Tenant { id: string; name: string; slug: string; status: string; createdAt: string; suspendedAt: string | null; suspendedReason: string | null; employeeCount: number; terminalCount: number; terminalsOnline: number; lastPunchAt: string | null; settings?: { features?: Partial<Features> } }
 interface Temp { email: string; temporaryPassword: string }
-interface Features { hr: boolean; payroll: boolean }
+interface Features { hr: boolean; payroll: boolean; kiosk: boolean }
 
 /** The paid modules a tenant can have; core attendance is always on. */
 const MODULES: { key: keyof Features; label: string; description: string }[] = [
   { key: 'hr', label: 'HR', description: 'Documents, letters, on/offboarding checklists, org chart, expenses, assets, announcements' },
   { key: 'payroll', label: 'Payroll', description: 'Salary structures, payroll runs, payslips, bank file, loans, period lock' },
+  { key: 'kiosk', label: 'Kiosk attendance', description: 'A shared office phone or tablet does face attendance, offline too; no M50 terminal needed' },
 ];
 
 /** Iverto staff only (§13.1). Platform admins do not see tenant attendance here. */
@@ -46,8 +47,8 @@ export function Tenants() {
 }
 
 function NewTenant({ onClose, onCreated }: { onClose: () => void; onCreated: (t: Temp) => void }) {
-  const [f, set] = useForm({ name: '', slug: '', siteName: '', timezone: 'Asia/Kolkata', fullName: '', email: '', hr: false, payroll: false });
-  const save = useAction(() => post<{ admin: Temp }>('/platform/tenants', { name: f.name, slug: f.slug, site: { name: f.siteName, timezone: f.timezone }, admin: { fullName: f.fullName, email: f.email }, features: { hr: f.hr, payroll: f.payroll } }), {
+  const [f, set] = useForm({ name: '', slug: '', siteName: '', timezone: 'Asia/Kolkata', fullName: '', email: '', hr: false, payroll: false, kiosk: false });
+  const save = useAction(() => post<{ admin: Temp }>('/platform/tenants', { name: f.name, slug: f.slug, site: { name: f.siteName, timezone: f.timezone }, admin: { fullName: f.fullName, email: f.email }, features: { hr: f.hr, payroll: f.payroll, kiosk: f.kiosk } }), {
     invalidate: ['/platform'], onSuccess: (r) => onCreated(r.admin),
   });
   return (

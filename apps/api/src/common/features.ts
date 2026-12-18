@@ -5,21 +5,21 @@ import { PrismaService } from './prisma.service';
 import { runAsSystem } from './rls';
 
 /** Paid modules a platform admin switches on per tenant (Platform → tenant → Modules). */
-export const FEATURES = ['hr', 'payroll'] as const;
+export const FEATURES = ['hr', 'payroll', 'kiosk'] as const;
 export type Feature = (typeof FEATURES)[number];
 export type Features = Record<Feature, boolean>;
 
 /** tenant.settings.features; a tenant without the key (every tenant before modules existed) has them off. */
 export const featuresOf = (settings: unknown): Features => {
   const f = (settings as { features?: Partial<Features> } | null)?.features ?? {};
-  return { hr: f.hr === true, payroll: f.payroll === true };
+  return { hr: f.hr === true, payroll: f.payroll === true, kiosk: f.kiosk === true };
 };
 
 export const FEATURE_KEY = 'requiredFeature';
 /** The route (or every route of a controller) answers 403 FEATURE_DISABLED unless the tenant has this module. */
 export const RequireFeature = (feature: Feature) => SetMetadata(FEATURE_KEY, feature);
 
-export const FEATURE_LABEL: Record<Feature, string> = { hr: 'HR', payroll: 'Payroll' };
+export const FEATURE_LABEL: Record<Feature, string> = { hr: 'HR', payroll: 'Payroll', kiosk: 'Kiosk attendance' };
 
 const TENANT_TTL_MS = 60_000;
 

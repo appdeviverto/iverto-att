@@ -55,7 +55,7 @@ All errors thrown by the application follow the standardized RFC-compliant error
 | `401` | `UNAUTHORIZED` | Missing, expired, or malformed Bearer token. |
 | `403` | `FORBIDDEN` | Caller lacks the role or permission required for the operation. |
 | `403` | `TENANT_SUSPENDED`| The tenant is deactivated. User login blocked until reactivation. |
-| `403` | `FEATURE_DISABLED` | The route belongs to a module (HR or payroll, `details.feature`) the platform hasn't switched on for this tenant (§2.6a). |
+| `403` | `FEATURE_DISABLED` | The route belongs to a module (HR, payroll or kiosk, `details.feature`) the platform hasn't switched on for this tenant (§2.6a). |
 | `403` | `PASSWORD_CHANGE_REQUIRED` | Initial temporary password must be replaced via `/v1/auth/password`. |
 | `403` | `MFA_REQUIRED` | The session has not passed a two-factor (TOTP) check. Every web route needs an `aal2` Supabase session; only `/v1/mobile/*`, `/v1/auth/*`, `GET /v1/org`, `GET /v1/departments` and `GET /v1/attendance/overview` accept password-only sessions. |
 | `404` | `NOT_FOUND` | Requested entity does not exist. |
@@ -187,18 +187,18 @@ Restores tenant status to `ACTIVE`.
 
 ---
 
-### 2.6a Switch Modules (HR, Payroll)
+### 2.6a Switch Modules (HR, Payroll, Kiosk)
 ```http
 PATCH /v1/platform/tenants/:id/features
 ```
-Attendance, leave and the employee directory are always on; HR and payroll are paid modules switched on per tenant. Send only the modules to change:
+Attendance, leave and the employee directory are always on; HR, payroll and kiosk attendance are paid modules switched on per tenant. Send only the modules to change:
 ```json
 { "payroll": false }
 ```
-Returns the tenant; `settings.features` holds `{ "hr": boolean, "payroll": boolean }` (a tenant created before modules existed has none, which means both off). Audited as `TENANT_MODULES_UPDATED`. Tenant admins can't change this: `features` isn't accepted by `PATCH /v1/org`.
+Returns the tenant; `settings.features` holds `{ "hr": boolean, "payroll": boolean, "kiosk": boolean }` (a key that is missing means off). Audited as `TENANT_MODULES_UPDATED`. Tenant admins can't change this: `features` isn't accepted by `PATCH /v1/org`.
 
 While a module is off:
-- its routes answer `403 FEATURE_DISABLED` within 60 seconds (the same cache as suspension). HR covers documents, letters, checklists and tasks, the org chart, expenses (including `/mobile/approvals?type=expense`), assets, announcements and `/hr/settings`. Payroll covers `/payroll/*`, `/employees/:id/salaries` and `/employees/:id/payslips`, plus the mobile payslip routes;
+- its routes answer `403 FEATURE_DISABLED` within 60 seconds (the same cache as suspension). HR covers documents, letters, checklists and tasks, the org chart, expenses (including `/mobile/approvals?type=expense`), assets, announcements and `/hr/settings`. Payroll covers `/payroll/*`, `/employees/:id/salaries` and `/employees/:id/payslips`, plus the mobile payslip routes. Kiosk covers `/kiosk-devices/*` and every `/kiosk/*` device call (§6.7): paired kiosks keep queueing scans and upload them once it is back on;
 - payroll runs no longer lock attendance, new employees and exits get no checklist tasks, document-expiry reminders stop, and the import ignores salary columns (the template and `/employees/import/columns` leave them out).
 
 Nothing is deleted: switching a module back on restores all of its data. `GET /v1/org` returns `settings.features` for the web to hide what is off.
@@ -764,13 +764,49 @@ Uploads a base64-encoded JPEG (<32KB decoded) directly to the terminal's neural 
 
 ---
 
+### 6.7 Kiosk Devices (`/v1/kiosk-devices`, `/v1/kiosk/*`)
+A kiosk is a shared office phone or tablet that matches faces on the device and sends only *who, when, how*. It needs the **Kiosk attendance** module (§2.6a); while it is off, every route below answers `403 FEATURE_DISABLED`. The device protocol (request signing, offline queue, face enrolment, lockdown) is specified for the Android team in *Iverto Attend: Kiosk face attendance, Android integration spec*; source in `apps/api/src/kiosk/kiosk.ts`.
+
+Kiosks share the `devices` table (`terminal_type = 'KIOSK'`) but never appear in, or answer to, `/v1/terminals` (404), the M50 handshake or the live board's device list.
+
+#### Admin routes (ADMIN only; HR gets `403 FORBIDDEN`)
+| Method + path | Body | Result |
+| --- | --- | --- |
+| `GET /v1/kiosk-devices` | — | `[{ id, name, siteId, gateName, direction, lastSeenAt, paired, pairedAt, pairingExpiresAt, enrollUntil, info }]` |
+| `POST /v1/kiosk-devices` | `{ siteId, name?, gateName, direction: "IN"\|"OUT"\|"BOTH" }` | `{ id }`. The kiosk accepts only this site's employees. |
+| `PATCH /v1/kiosk-devices/:id` | any of the create fields | `{ id }` |
+| `DELETE /v1/kiosk-devices/:id` | — | Only while it has no punches; otherwise `409 DEVICE_HAS_HISTORY` (unpair it instead). |
+| `POST /v1/kiosk-devices/:id/pairing-code` | — | `{ code: "K7QM-3XPA", expiresAt }`: single use, 15 minutes. Unpairs the phone paired before. |
+| `POST /v1/kiosk-devices/:id/revoke` | — | `{ revoked: true }`: the phone's key is cleared; it gets `401 KIOSK_REVOKED` from then on. |
+| `POST /v1/kiosk-devices/:id/enrollment-window` | `{ minutes: 0–240 }` | `{ enrollUntil }`: face changes allowed without an admin on the device; `0` closes it. |
+| `POST /v1/kiosk-devices/:id/unlock-code` | — | `{ code, validUntil }`: 8-digit TOTP that opens the device's local admin menu (offline too). Grants nothing on the server. |
+
+Every admin action is audited (`KIOSK_CREATED`, `KIOSK_UPDATED`, `KIOSK_DELETED`, `KIOSK_PAIRING_CODE_ISSUED`, `KIOSK_REVOKED`, `KIOSK_ENROLLMENT_OPENED` / `_CLOSED`, `KIOSK_UNLOCK_CODE_VIEWED`).
+
+#### Device routes (called by the kiosk app)
+Every route except `pair` needs `Authorization: Kiosk <deviceId>` plus `Kiosk-Timestamp`, `Kiosk-Nonce` and `Kiosk-Signature` (ECDSA P-256 / SHA-256 over `METHOD\n/v1/path?query\ntimestamp\nnonce\nsha256hex(body)`). User sessions and API keys are refused here, and a kiosk is refused everywhere else.
+
+| Method + path | Purpose |
+| --- | --- |
+| `POST /v1/kiosk/pair` | `{ code, publicKey, info? }` → device config + `unlockSecret`. Unauthenticated; the code is the credential. |
+| `GET /v1/kiosk/config` | Device, site, `enrollUntil`, `nextSeq`, limits, `serverTime` |
+| `GET /v1/kiosk/employees` | Active employees of the kiosk's site: `id`, `employeeCode`, `fullName`, `biometricConsent` |
+| `GET /v1/kiosk/faces?model=&updatedSince=` | Template manifest for the roster + templates changed since |
+| `PUT /v1/kiosk/faces/:employeeId` | `{ model, template }` (embedding, ≤ 64 KB). Needs `Kiosk-Admin-Token` (an ADMIN's 2FA session for this site) or an open enrolment window, and biometric consent. |
+| `DELETE /v1/kiosk/faces/:employeeId?model=` | Same authority as `PUT` |
+| `POST /v1/kiosk/punches` | `{ events: [{ seq, employeeId, at, method: "FACE"\|"FACE_LIVENESS" }] }` (1–500) → `{ results: [{ seq, status: "ACCEPTED"\|"DUPLICATE"\|"REJECTED", code? }], serverTime }` |
+
+Punch rules: stored as `source = KIOSK` with the kiosk's `direction`, idempotent on (kiosk, `seq`, `at`). An event is `REJECTED` with `UNKNOWN_EMPLOYEE` (not an employee of the kiosk's site), `FUTURE_TIME` (> 5 min ahead), `TOO_OLD` (> 7 days), `BEFORE_PAIRING`, `OUTSIDE_EMPLOYMENT` or `PAYROLL_LOCKED`. Batches with rejections are audited as `KIOSK_EVENTS_REJECTED`; face changes as `KIOSK_FACE_ENROLLED` / `KIOSK_FACE_DELETED`.
+
+---
+
 ## 7. Punches & Attendance Records (`/v1/punches`)
 
 ### 7.1 List Raw Punches
 ```http
 GET /v1/punches?from=2026-03-01&to=2026-03-30&siteId=&employeeId=&source=TERMINAL&unknownOnly=false&cursor=&limit=100
 ```
-Cursor-paginated immutable raw punch log sorted descending by timestamp.
+Cursor-paginated immutable raw punch log sorted descending by timestamp. `source` is one of `TERMINAL`, `MOBILE`, `KIOSK`, `CORRECTION`, `MANUAL`; `KIOSK` punches also carry `verifyMethod` (`FACE` or `FACE_LIVENESS`), `null` for every other source.
 
 #### Response `200 OK`
 ```json

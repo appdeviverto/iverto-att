@@ -101,6 +101,8 @@ export function presentPunch(p: PunchWithNames, tz: string) {
     terminalUserId: p.terminalUserId,
     deviceLogId: p.deviceLogId,
     source: p.source,
+    /** KIOSK only: FACE | FACE_LIVENESS. */
+    verifyMethod: p.verifyMethod,
     direction: p.direction,
     outcome: p.outcome,
     workDate: p.workDate ? ymdOf(p.workDate) : null,

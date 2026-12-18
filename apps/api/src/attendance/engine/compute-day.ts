@@ -62,7 +62,7 @@ export interface EngineDay {
 export interface EnginePunch {
   at: Date;
   direction: Direction;
-  source: 'TERMINAL' | 'MOBILE' | 'CORRECTION' | 'MANUAL' | string;
+  source: 'TERMINAL' | 'MOBILE' | 'KIOSK' | 'CORRECTION' | 'MANUAL' | string;
 }
 
 export interface EngineLeave {

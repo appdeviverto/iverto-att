@@ -13,7 +13,8 @@ SELECT pg_temp.add_check('user_profiles', 'user_profiles_status_chk', $$status I
 SELECT pg_temp.add_check('employees', 'employees_mobile_punch_chk', $$mobile_punch IN ('NEVER','REMOTE_DAYS','ALWAYS','FULL_REMOTE')$$);
 SELECT pg_temp.add_check('employees', 'employees_status_chk', $$status IN ('ACTIVE','EXITED')$$);
 SELECT pg_temp.add_check('devices', 'devices_direction_chk', $$direction IN ('IN','OUT','BOTH')$$);
-SELECT pg_temp.add_check('punches', 'punches_source_chk', $$source IN ('TERMINAL','MOBILE','CORRECTION','MANUAL')$$);
+SELECT pg_temp.add_check('punches', 'punches_source_chk', $$source IN ('TERMINAL','MOBILE','KIOSK','CORRECTION','MANUAL')$$);
+SELECT pg_temp.add_check('punches', 'punches_verify_method_chk', $$verify_method IS NULL OR verify_method IN ('FACE','FACE_LIVENESS')$$);
 SELECT pg_temp.add_check('punches', 'punches_direction_chk', $$direction IN ('in','out','unknown')$$);
 SELECT pg_temp.add_check('punches', 'punches_manual_reason_chk', $$source <> 'MANUAL' OR reason IS NOT NULL$$);
 SELECT pg_temp.add_check('punches', 'punches_review_status_chk', $$review_status IS NULL OR review_status IN ('PENDING','APPROVED','REJECTED')$$);

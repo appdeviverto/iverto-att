@@ -5,8 +5,10 @@ export const ROLES = ['ADMIN', 'HR', 'MANAGER', 'EMPLOYEE'] as const;
  * `API_KEY` is never read from a JWT (verify() only accepts ROLES): it marks a public-API key.
  * Every `role === 'ADMIN'` / isHrOrAdmin check treats it as unprivileged, so a service path that
  * doesn't handle keys explicitly fails closed; ScopeService grants it tenant ∩ key sites.
+ * `KIOSK` is a paired kiosk device (kiosk/kiosk.ts): only the /kiosk routes accept it, and
+ * ScopeService gives it no employees, so anything else it reaches fails closed too.
  */
-export type Role = (typeof ROLES)[number] | 'PLATFORM_ADMIN' | 'API_KEY';
+export type Role = (typeof ROLES)[number] | 'PLATFORM_ADMIN' | 'API_KEY' | 'KIOSK';
 
 /** Set on the principal of a public-API request (public-api/api-key.guard.ts). */
 export interface ApiKeyPrincipal {

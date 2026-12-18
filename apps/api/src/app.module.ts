@@ -14,6 +14,7 @@ import { FieldVisitsModule } from './field-visits/field-visits';
 import { HealthModule } from './health';
 import { HrModule } from './hr/hr.module';
 import { JobsModule } from './jobs/jobs';
+import { KioskModule } from './kiosk/kiosk';
 import { LeaveModule } from './leave/leave';
 import { LiveModule } from './live/live.module';
 import { MobileModule } from './mobile/mobile';
@@ -58,6 +59,7 @@ import { UsersModule } from './users/users.controller';
     PayrollModule,
     ReportsModule,
     MobileModule,
+    KioskModule,
     PublicApiModule,
     JobsModule,
     HealthModule,

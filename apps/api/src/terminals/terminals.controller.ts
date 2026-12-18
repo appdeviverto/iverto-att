@@ -25,6 +25,7 @@ import {
   DistributeTemplatesBody,
   EmployeeRefDto,
   EnrollByPhotoDto,
+  NOT_KIOSK,
   ProvisionTerminalDto,
   RemoteEnrollDto,
   UpdateTerminalDto,
@@ -54,7 +55,7 @@ export class DeviceTenantGuard implements CanActivate {
     // Guards run before the RLS interceptor, so this lookup filters by tenant itself.
     const device = await runAsSystem(() =>
       this.prisma.device.findFirst({
-        where: { id: deviceId, tenantId: user.tenantId, ...(user.siteIds.length ? { siteId: { in: user.siteIds } } : {}) },
+        where: { id: deviceId, tenantId: user.tenantId, ...NOT_KIOSK, ...(user.siteIds.length ? { siteId: { in: user.siteIds } } : {}) },
         select: { id: true },
       }),
     );

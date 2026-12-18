@@ -141,8 +141,9 @@ export function useApi<T>(path: string | null, params?: Params, options: Partial
 
 /** The paid modules the platform switched on for this tenant (tenant.settings.features); off until `loaded`. */
 export function useFeatures() {
-  const org = useApi<{ settings?: { features?: { hr?: boolean; payroll?: boolean } } }>('/org').data;
-  return { loaded: Boolean(org), hr: org?.settings?.features?.hr === true, payroll: org?.settings?.features?.payroll === true };
+  const org = useApi<{ settings?: { features?: { hr?: boolean; payroll?: boolean; kiosk?: boolean } } }>('/org').data;
+  const f = org?.settings?.features;
+  return { loaded: Boolean(org), hr: f?.hr === true, payroll: f?.payroll === true, kiosk: f?.kiosk === true };
 }
 
 /** Cursor-paginated lists ({ data, nextCursor }) behind a "Load more" ListFooter. */

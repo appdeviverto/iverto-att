@@ -10,6 +10,7 @@ import { PrismaService } from '../common/prisma.service';
 import { addDays, dbDate, diffDays, localYmd, ymdOf, zonedInstant } from '../common/time';
 import { AppError } from '../common/errors';
 import { tagsWhere, toTags } from '../employees/tags';
+import { NOT_KIOSK } from '../terminals/dto/terminal.dto';
 import { LiveGateway } from './live.gateway';
 
 export class BoardQuery {
@@ -69,7 +70,8 @@ export class LiveService {
           orderBy: { employee: { fullName: 'asc' } },
         }),
         tx.device.findMany({
-          where: { tenantId: user.tenantId, ...(q.siteId ? { siteId: q.siteId } : {}) },
+          // Kiosks sync when they can; their silence is not an outage, so they stay off this list.
+          where: { tenantId: user.tenantId, ...NOT_KIOSK, ...(q.siteId ? { siteId: q.siteId } : {}) },
           select: { id: true, name: true, serialNo: true, gateName: true, direction: true, siteId: true, status: true, lastSeenAt: true },
         }),
         tx.punch.findMany({
