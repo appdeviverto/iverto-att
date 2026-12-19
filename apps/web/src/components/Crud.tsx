@@ -1,5 +1,6 @@
 import { Button, confirmAction, DataTable, EmptyState, IconButton, PageHeader, type Column } from '@iverto-org/core-ui';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
+import type { UseQueryOptions } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { del, patch, post, REFERENCE, useAction, useApi } from '../lib/api';
 import { clean, Fields, FormModal, Panel, useForm, type FieldSpec } from './ui';
@@ -25,6 +26,8 @@ interface CrudProps<Row> {
   above?: ReactNode;
   /** Settings sections render without their own page title. */
   embedded?: boolean;
+  /** Overrides the 10-minute reference caching, for lists whose rows change elsewhere (e.g. kiosk pairing). */
+  queryOptions?: Partial<UseQueryOptions<Row[]>>;
 }
 
 /**
@@ -32,9 +35,9 @@ interface CrudProps<Row> {
  * leave types, policies…). Each is the same shape; only the fields differ.
  */
 export function Crud<Row extends { id: string }>({
-  title, subtitle, path, noun, columns, fields, blank, canEdit = true, canDelete = true, toForm, toBody = (f) => clean(f), actions, above, embedded,
+  title, subtitle, path, noun, columns, fields, blank, canEdit = true, canDelete = true, toForm, toBody = (f) => clean(f), actions, above, embedded, queryOptions,
 }: CrudProps<Row>) {
-  const { data, isLoading } = useApi<Row[]>(path, undefined, REFERENCE);
+  const { data, isLoading } = useApi<Row[]>(path, undefined, { ...REFERENCE, ...queryOptions });
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
   const [form, , setForm] = useForm<Record<string, any>>(blank);
   const set = (k: string) => (v: unknown) => setForm((f) => ({ ...f, [k]: v }));

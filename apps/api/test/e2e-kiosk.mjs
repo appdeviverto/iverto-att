@@ -108,6 +108,10 @@ try {
   const unlockSecret = Buffer.from(r.body.unlockSecret, 'base64');
   r = await pair({ code, publicKey: spki });
   ok(r.status === 400 && r.body.code === 'PAIRING_CODE_INVALID', 'the code works only once', r);
+  r = await call(admin, 'POST', `/kiosk-devices/${kioskId}/pairing-code`, {});
+  ok(r.status === 409 && r.body.code === 'KIOSK_PAIRED', 'a new code for a paired kiosk needs replace: true (a stale screen cannot unpair it)', r);
+  r = await call(admin, 'GET', '/kiosk-devices');
+  ok(r.body.find((k) => k.id === kioskId)?.paired === true, 'the list shows it paired, and still paired after the refused request');
 
   console.log('4. Signed requests');
   r = await kiosk('GET', '/kiosk/config');
@@ -159,8 +163,11 @@ try {
   ok(stored[0] === '2' && stored[1] === 'FACE,FACE_LIVENESS' && stored[2] === 'unknown', 'exactly 2 KIOSK punches stored with their methods, direction from the gate', stored);
   ok(sql(`SELECT count(*) FROM audit_logs WHERE action = 'KIOSK_EVENTS_REJECTED' AND target_id = '${deviceId}'`) === '2', 'each batch with rejections is audited');
   await sleep(6000);
-  const day = sql(`SELECT count(*) FROM attendance_days WHERE employee_id = '${emp}' AND first_in IS NOT NULL AND first_in >= now() - interval '31 hours'`);
-  ok(Number(day) >= 1, 'the attendance engine recomputed the day from the offline punches', day);
+  // Every day holding a kiosk punch was recomputed after the upload and has a first in at or before it
+  // (another source may have punched earlier that day).
+  const stale = sql(`SELECT count(*) FROM punches p LEFT JOIN attendance_days a ON a.employee_id = p.employee_id AND a.work_date = p.work_date
+    WHERE p.device_id = '${deviceId}' AND (a.id IS NULL OR a.updated_at < p.received_at OR a.first_in IS NULL OR a.first_in > p.punched_at)`);
+  ok(stale === '0', 'the attendance engine recomputed the day from the offline punches', stale);
   r = await kiosk('GET', '/kiosk/config');
   ok(r.body.nextSeq === 3, 'nextSeq continues after the highest stored seq', r.body.nextSeq);
   r = await call(admin, 'GET', `/punches?deviceId=${deviceId}&source=KIOSK`);

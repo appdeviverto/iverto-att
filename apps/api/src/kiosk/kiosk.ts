@@ -7,6 +7,7 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsBase64,
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -189,6 +190,11 @@ export class UpdateKioskDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(80) gateName?: string;
   @IsOptional() @IsIn(DIRECTIONS) direction?: (typeof DIRECTIONS)[number];
+}
+
+export class PairingCodeDto {
+  /** Required to issue a code for a kiosk that is paired: it unpairs that phone. */
+  @IsOptional() @IsBoolean() replace?: boolean;
 }
 
 export class EnrollmentWindowDto {
@@ -604,9 +610,15 @@ export class KioskService {
     return { deleted: true };
   }
 
-  /** A fresh one-time code. The phone currently paired (if any) stops working at once. */
-  async issuePairingCode(user: AuthUser, id: string) {
-    await this.own(user, id);
+  /**
+   * A fresh one-time code. A paired phone stops working at once, so that takes an explicit
+   * `replace`: a stale admin screen still showing "not paired" must not unpair a working kiosk.
+   */
+  async issuePairingCode(user: AuthUser, id: string, replace = false) {
+    const d = await this.own(user, id);
+    if (d.kioskPublicKey && !replace) {
+      throw new AppError(409, 'KIOSK_PAIRED', 'This kiosk is paired to a phone; send replace: true to unpair it and issue a new code');
+    }
     const code = newPairingCode();
     const expiresAt = new Date(Date.now() + PAIRING_TTL_MS);
     await this.audit.run({
@@ -752,8 +764,8 @@ export class KioskDevicesController {
   }
 
   @Post(':id/pairing-code')
-  pairingCode(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.kiosk.issuePairingCode(user, id);
+  pairingCode(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: PairingCodeDto) {
+    return this.kiosk.issuePairingCode(user, id, dto.replace);
   }
 
   @Post(':id/revoke')

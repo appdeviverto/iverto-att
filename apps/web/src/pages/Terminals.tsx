@@ -3,7 +3,7 @@ import { Copy, KeyRound, Link2, LockOpen, RefreshCw, ScanFace, Smartphone, Timer
 import { useState } from 'react';
 import { Crud } from '../components/Crud';
 import { EmployeePicker, FormModal, Panel, Pick, useForm } from '../components/ui';
-import { api, post, useAction, useApi, useEmployeeOptions, useFeatures, useSites } from '../lib/api';
+import { api, ApiError, invalidate, post, useAction, useApi, useEmployeeOptions, useFeatures, useSites } from '../lib/api';
 import { useMe } from '../lib/auth';
 import { dateTime } from '../lib/format';
 
@@ -69,9 +69,25 @@ function Kiosks() {
   const sites = useSites().data ?? [];
   const [shown, setShown] = useState<{ title: string; code: string; note: string } | null>(null);
   const kioskName = (k: Kiosk) => `${k.name ?? 'Kiosk'} · ${k.gateName}`;
+  const invalidateKiosks = () => invalidate('/kiosk-devices');
   const pair = useAction(async (k: Kiosk) => {
-    if (k.paired && !(await confirmAction({ title: 'Pair a different phone?', tone: 'danger', confirmLabel: 'Unpair and get a code', message: `${kioskName(k)} stops syncing at once, and punches it has not uploaded yet are lost. Use this only to replace the phone.` }))) return;
-    const r = await post<{ code: string; expiresAt: string }>(`/kiosk-devices/${k.id}/pairing-code`);
+    const issue = (replace: boolean) => post<{ code: string; expiresAt: string }>(`/kiosk-devices/${k.id}/pairing-code`, { replace });
+    const confirmReplace = () => confirmAction({ title: 'Pair a different phone?', tone: 'danger', confirmLabel: 'Unpair and get a code', message: `${kioskName(k)} stops syncing at once, and punches it has not uploaded yet are lost. Use this only to replace the phone.` });
+    let r: { code: string; expiresAt: string };
+    if (k.paired) {
+      if (!(await confirmReplace())) return;
+      r = await issue(true);
+    } else {
+      // The server is the judge: this row may be stale (the phone pairs on its own, not through this page).
+      try {
+        r = await issue(false);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.code === 'KIOSK_PAIRED')) throw err;
+        await invalidateKiosks();
+        if (!(await confirmReplace())) return;
+        r = await issue(true);
+      }
+    }
     setShown({ title: `Pair ${kioskName(k)}`, code: r.code, note: `In the Iverto Kiosk app, enter this code before ${time(r.expiresAt)}. It works once.` });
   }, { invalidate: ['/kiosk-devices'] });
   const unlock = useAction(async (k: Kiosk) => {
@@ -90,6 +106,8 @@ function Kiosks() {
       <Crud<Kiosk> title="Kiosk devices" subtitle="A shared phone or tablet that does face attendance on the device and syncs when online. Only org admins manage kiosks." path="/kiosk-devices" noun="kiosk"
         blank={{ siteId: '', name: '', gateName: '', direction: 'BOTH' }}
         toForm={(k) => ({ ...k, name: k.name ?? '' })}
+        // The phone pairs and syncs on its own: always refetch, and poll fast while a code waits to be used.
+        queryOptions={{ staleTime: 0, refetchInterval: (q) => (q.state.data?.some((k) => k.pairingExpiresAt) ? 4000 : 30_000) }}
         columns={[
           { key: 'name', header: 'Kiosk', render: (k) => <div><div className="font-semibold text-fg">{kioskName(k)}</div><div className="text-xs text-fg-subtle">{k.info?.model ?? ''}{k.info?.appVersion ? ` · app ${k.info.appVersion}` : ''}</div></div> },
           { key: 'site', header: 'Site', render: (k) => sites.find((s) => s.id === k.siteId)?.name ?? '—' },

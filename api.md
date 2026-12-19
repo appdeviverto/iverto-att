@@ -776,7 +776,7 @@ Kiosks share the `devices` table (`terminal_type = 'KIOSK'`) but never appear in
 | `POST /v1/kiosk-devices` | `{ siteId, name?, gateName, direction: "IN"\|"OUT"\|"BOTH" }` | `{ id }`. The kiosk accepts only this site's employees. |
 | `PATCH /v1/kiosk-devices/:id` | any of the create fields | `{ id }` |
 | `DELETE /v1/kiosk-devices/:id` | — | Only while it has no punches; otherwise `409 DEVICE_HAS_HISTORY` (unpair it instead). |
-| `POST /v1/kiosk-devices/:id/pairing-code` | — | `{ code: "K7QM-3XPA", expiresAt }`: single use, 15 minutes. Unpairs the phone paired before. |
+| `POST /v1/kiosk-devices/:id/pairing-code` | `{ replace?: boolean }` | `{ code: "K7QM-3XPA", expiresAt }`: single use, 15 minutes. For a kiosk that is paired, `409 KIOSK_PAIRED` unless `replace: true`, which unpairs that phone. |
 | `POST /v1/kiosk-devices/:id/revoke` | — | `{ revoked: true }`: the phone's key is cleared; it gets `401 KIOSK_REVOKED` from then on. |
 | `POST /v1/kiosk-devices/:id/enrollment-window` | `{ minutes: 0–240 }` | `{ enrollUntil }`: face changes allowed without an admin on the device; `0` closes it. |
 | `POST /v1/kiosk-devices/:id/unlock-code` | — | `{ code, validUntil }`: 8-digit TOTP that opens the device's local admin menu (offline too). Grants nothing on the server. |
